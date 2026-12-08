@@ -67,7 +67,11 @@ h2{font-weight:300;font-size:clamp(2.6rem,6vw,5.2rem);line-height:.98;letter-spa
 .top{position:absolute;left:0;right:0}
 .hero{position:relative;background:linear-gradient(#cfdce8,#edf2f6);height:max(720px,100svh);max-height:1000px;overflow:hidden}
 .mast{position:absolute;top:70px;left:0;right:0;text-align:center;font-weight:500;font-size:25.5vw;line-height:.8;letter-spacing:-.035em;color:#fff;white-space:nowrap}
-.fan{overflow:visible;position:absolute;left:0;right:0;margin-inline:auto;top:13%;height:104%;transform-origin:50% 100%}
+.fan{--h:calc(1.04*min(1000px,max(720px,100svh)));position:absolute;left:0;right:0;margin-inline:auto;top:13%;height:var(--h);width:calc(var(--h)*.9375);transform-origin:50% 100%;pointer-events:none}
+/* Поле веера 900×960, ось поворота в точке 450,1120 */
+.arm{position:absolute;left:34.778%;top:.208%;width:30.444%;height:53.958%}
+.blade{display:block;width:100%;height:100%;max-width:none;will-change:transform}
+.arm,.blade{transform-origin:50% 215.83%}
 .master{position:relative;z-index:1;background:#fff}
 .tip{position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:22vw;background:#fff;border-radius:50% 50% 0 0/100% 100% 0 0;transform:scaleY(0);transform-origin:bottom}
 .cover{position:absolute;inset:auto 0 48px;display:flex;justify-content:space-between;align-items:end;gap:40px}
@@ -99,7 +103,7 @@ input,select{border-width:0 0 1px;padding-inline:0}
 @media(max-width:800px){
 .hero{height:max(640px,100svh)}
 .mast{top:92px;font-size:27vw}
-.fan{height:auto;width:100%;top:190px}
+.fan{height:auto;width:100%;aspect-ratio:900/960;top:190px}
 .cover{inset:auto 0 0;width:100%;padding:60px 20px 24px;flex-direction:column;align-items:stretch;gap:12px;background:linear-gradient(transparent,#edf2f6 60px)}
 h1{max-width:none}.cover .btn{width:100%}.lead{max-width:none;margin-bottom:14px}
 .master .wrap,.promo .wrap,.reviews .wrap,.two{grid-template-columns:1fr;gap:32px}
@@ -209,10 +213,12 @@ h1{max-width:none}.cover .btn{width:100%}.lead{max-width:none;margin-bottom:14px
 .journal .works,.journal .promo,.journal .reviews{background:#fff}
 
 /* Заставка с китом */
-.intro{overflow:hidden}
-.intro .top,.intro .mast,.intro .fan,.intro .cover{visibility:hidden}
+.intro{overflow:hidden;scrollbar-gutter:stable}
+.intro .top,.intro .cover{visibility:hidden}
+/* Почти прозрачные, а не скрытые: браузер готовит их заранее, до удара хвостом */
+.intro .mast,.intro .fan{opacity:.001}
 .intro-sea{position:fixed;inset:0;z-index:30;width:100%;height:100%;touch-action:none}
-.mast span{display:inline-block}
+.mast span{display:inline-block;will-change:transform}
 
 .ph img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
 .prices b{font-weight:500;white-space:nowrap}

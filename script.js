@@ -209,18 +209,15 @@ for (const el of all('.shades, .foot')) io.observe(el);
     const mast = q('.mast');
     if (!mast.children.length) mast.innerHTML = [...mast.textContent].map(l => `<span>${l}</span>`).join('');
     // Обложка собирается: ногти вылетают веером, буквы встают на места.
-    const assemble = () => {
-      gsap.from('.fan', { yPercent: 22, duration: 1.5, ease: 'power3.out' });
-      blades.forEach((b, n) => {
-        const far = Math.abs(n - 2) * .09;
-        gsap.from(b.parentNode, { rotation: 0, scale: .15, svgOrigin: '450 1120', duration: 1.5, delay: far, ease: 'back.out(1.25)' });
-      });
-      gsap.from('.mast span', { yPercent: 130, rotation: n => (n - 2.5) * 14, opacity: 0, duration: 1.2, delay: .15, stagger: { each: .07, from: 'center' }, ease: 'back.out(1.5)' });
-      gsap.from('.cover h1, .cover .lead, .cover .btn', { y: 60, opacity: 0, duration: 1, delay: .55, stagger: .12, ease: 'power3.out', clearProps: 'all' });
-      gsap.from('.top', { y: -70, opacity: 0, duration: .9, delay: .6, ease: 'power3.out', clearProps: 'all' });
-    };
+    // Готовим её заранее на паузе: в момент удара остаётся только запустить.
     const wait = document.documentElement.classList.contains('intro');
-    if (wait) addEventListener('intro:open', assemble, { once: true }); else assemble();
+    const show = gsap.timeline({ paused: wait });
+    show.from('.fan', { yPercent: 22, duration: 1.5, ease: 'power3.out' }, 0);
+    blades.forEach((b, n) => show.from(b.parentNode, { rotation: 0, scale: .5, duration: 1.5, ease: 'back.out(1.25)' }, Math.abs(n - 2) * .09));
+    show.from('.mast span', { yPercent: 130, rotation: n => (n - 2.5) * 14, opacity: 0, duration: 1.2, stagger: { each: .07, from: 'center' }, ease: 'back.out(1.5)' }, .15)
+      .from('.cover h1, .cover .lead, .cover .btn', { y: 60, opacity: 0, duration: 1, stagger: .12, ease: 'power3.out', clearProps: 'all' }, .55)
+      .from('.top', { y: -70, opacity: 0, duration: .9, ease: 'power3.out', clearProps: 'all' }, .6);
+    if (wait) addEventListener('intro:open', () => show.play(), { once: true });
     blades.forEach((b, n) => {
       const a = (n - 2) * 12.5; // тот же угол, что в build.mjs
       // Прокрутка: веер расходится, средний ноготь остаётся.
@@ -230,7 +227,7 @@ for (const el of all('.shades, .foot')) io.observe(el);
     const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', pin: true, pinSpacing: false, scrub: .4 } });
     tl.to('.cover', { autoAlpha: 0, y: -40, duration: .3 }, 0)
       .to('.mast', { scale: 1.12, duration: 1 }, 0);
-    blades.forEach(b => tl.to(b, { rotation: +b.dataset.out, svgOrigin: '450 1120', duration: .8 }, 0));
+    blades.forEach(b => tl.to(b, { rotation: +b.dataset.out, duration: .8 }, 0));
     // Следующий раздел наезжает на обложку, его край выгибается кончиком ногтя.
     tl.to('.tip', { scaleY: 1, duration: .5 }, 0);
 
@@ -281,7 +278,8 @@ for (const el of all('.shades, .foot')) io.observe(el);
 
   const refresh = () => ScrollTrigger.refresh();
   document.fonts.ready.then(refresh);
-  addEventListener('intro:end', refresh);
+  // Пересчёт прокрутки после того, как обложка собралась, чтобы не было рывка.
+  addEventListener('intro:end', () => setTimeout(refresh, 1000));
   document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', refresh));
 })();
 
@@ -291,7 +289,7 @@ for (const el of all('.shades, .foot')) io.observe(el);
 (() => {
   const root = document.documentElement;
   if (!root.classList.contains('intro')) return;
-  const HIT = 3.3, END = HIT + 1.9, TAU = Math.PI * 2;
+  const HIT = 3.3, END = HIT + 1.6, TAU = Math.PI * 2;
   const cv = document.createElement('canvas'), g = cv.getContext('2d');
   cv.className = 'intro-sea';
   cv.setAttribute('aria-hidden', 'true');
@@ -320,7 +318,7 @@ for (const el of all('.shades, .foot')) io.observe(el);
   const size = () => {
     W = cv.clientWidth; H = cv.clientHeight;
     // Чёткость ограничена: на больших и плотных экранах холст иначе слишком тяжёлый.
-    D = Math.min(devicePixelRatio || 1, 1.5, Math.max(.8, Math.sqrt(1.5e6 / (W * H)))) * quality;
+    D = Math.min(devicePixelRatio || 1, 1.5, Math.max(.7, Math.sqrt(1.2e6 / (W * H)))) * quality;
     cv.width = Math.round(W * D); cv.height = Math.round(H * D); base();
     L = Math.min(W * .95, H * .85, 720); F = Math.min(W * .37, H * .27, 260); CX = W / 2; WL = H * .6;
     deep = g.createLinearGradient(0, -40, 0, H * .5);
@@ -346,9 +344,15 @@ for (const el of all('.shades, .foot')) io.observe(el);
     if (t > HIT) { const k = t - HIT, d = Math.abs(x - CX); y -= 46 * Math.exp(-k * 1.5) * Math.sin(Math.max(0, k * 13 - d * .019)) * Math.exp(-d / W); }
     return y;
   };
-  // Контур волны. Градиенты воды считаются от её уровня.
-  const shape = (t, a, f) => { const st = Math.max(10, W / 110), p = new Path2D(), line = new Path2D(); for (let x = -40, k = 0; x <= W + 40 + st; x += st, k++) { const y = wave(x, t, a, f); if (k) line.lineTo(x, y); else line.moveTo(x, y); } p.addPath(line); p.lineTo(W + 60, H + 80); p.lineTo(-40, H + 80); p.closePath(); return [p, line]; };
-  const water = ([p, line], lv, fill, stroke) => { if (lv > H + 60) return; g.save(); g.translate(0, lv); g.fillStyle = fill; g.fill(p); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke(line); } g.restore(); };
+  // Контур волны: сложной фигурой рисуем только узкую полосу у гребня, ниже простой прямоугольник. Так в разы легче.
+  // Стык стоит ровно на пикселе, чтобы не было видно шва. Градиенты воды считаются от её уровня.
+  const shape = (t, a, f) => {
+    const st = Math.max(10, W / 110), p = new Path2D(), line = new Path2D(); let low = 0, x = -40;
+    for (let k = 0; x <= W + 40 + st; x += st, k++) { const y = wave(x, t, a, f); low = Math.max(low, y); if (k) line.lineTo(x, y); else line.moveTo(x, y); }
+    low = Math.ceil((low + 2) * D) / D;
+    p.addPath(line); p.lineTo(W + 100, low); p.lineTo(-40, low); p.closePath(); return [p, line, low];
+  };
+  const water = ([p, line, low], lv, fill, stroke) => { if (lv > H + 60) return; g.save(); g.translate(0, lv); g.fillStyle = fill; g.fill(p); if (lv + low < H + 20) g.fillRect(-40, low, W + 140, H + 80 - lv - low); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke(line); } g.restore(); };
 
   const peaks = g => {
     for (const [seed, h, step, c] of [[3, H * .24, 96, sky], [40, H * .13, 74, '#7f9dba']]) {
@@ -443,11 +447,11 @@ for (const el of all('.shades, .foot')) io.observe(el);
 
   const splash = (t, lv) => {
     const k = t - HIT; if (k < 0) return;
-    const G = H * 1.75, n0 = W < 700 ? 130 : 220, J = W < 700 ? 16 : 22, M = 24;
+    const G = H * 1.75, n0 = W < 700 ? 80 : 140, J = W < 700 ? 12 : 16, M = 18;
     // Веер брызг
     for (let n = 0; n < n0; n++) {
       const a = -Math.PI * (.06 + .88 * rnd(n)), sp = H * (.25 + 1.15 * rnd(n + 700) ** 1.4), q = k - rnd(n + 50) * .1; if (q < 0) continue;
-      const x = CX + (rnd(n + 30) - .5) * F * 1.8 + Math.cos(a) * sp * .85 * q, y = WL + Math.sin(a) * sp * q + G * q * q / 2, life = cl(1.25 - q / 1.5);
+      const x = CX + (rnd(n + 30) - .5) * F * 1.8 + Math.cos(a) * sp * .85 * q, y = WL + Math.sin(a) * sp * q + G * q * q / 2, life = cl(1.25 - q / 1.5) * cl((END - t) / .35);
       if (life <= 0 || y < -60 || x < -60 || x > W + 60 || y > lv + 40 && q > .3) continue;
       const r = 1.5 + rnd(n + 400) ** 3 * F * .05, vx = Math.cos(a) * sp * .85, vy = Math.sin(a) * sp + G * q, l = Math.hypot(vx, vy);
       g.globalAlpha = life * .95;
@@ -466,10 +470,10 @@ for (const el of all('.shades, .foot')) io.observe(el);
     }
     base(); g.globalAlpha = 1;
     // Водяная стена от удара
-    for (let n = 0; n < 16; n++) {
-      const a = -Math.PI * (.1 + .8 * (n / 15)), q = k * (.7 + rnd(n + 5) * .5), sp = H * (.75 + .5 * rnd(n + 9));
+    for (let n = 0; n < 10; n++) {
+      const a = -Math.PI * (.1 + .8 * (n / 9)), q = k * (.7 + rnd(n + 5) * .5), sp = H * (.75 + .5 * rnd(n + 9));
       const x = CX + Math.cos(a) * (F * .5 + sp * .8 * q), y = WL + Math.sin(a) * sp * q + G * .5 * q * q, r = F * (.16 + .75 * q);
-      const al = .5 * cl(1 - q / .8); if (al <= 0) continue;
+      const al = .6 * cl(1 - q / .8); if (al <= 0) continue;
       g.globalAlpha = al; g.drawImage(PUFF, x - r, y - r, r * 2, r * 2);
     }
     // Белая вспышка брызг
@@ -487,11 +491,11 @@ for (const el of all('.shades, .foot')) io.observe(el);
 
   const draw = t => {
     ox = oy = 0; base(); g.clearRect(0, 0, W, H);
-    const k = t - HIT, drain = inOut(seg(k, .2, 1.5)), lv = WL + drain * (H - WL + 130);
-    if (k > 0 && k < .45) { const s = 7 * (1 - k / .45) ** 2; ox = Math.sin(k * 42) * s * .5; oy = Math.cos(k * 36) * s; base(); }
+    const k = t - HIT, drain = inOut(seg(k, .2, 1.5)), lv = Math.round((WL + drain * (H - WL + 130)) * D) / D;
+    if (k > 0 && k < .45) { const s = 7 * (1 - k / .45) ** 2; ox = Math.round(Math.sin(k * 42) * s * .5 * D) / D; oy = Math.round(Math.cos(k * 36) * s * D) / D; base(); }
     const fade = cl(1 - k * 1.6); if (fade > 0) { g.globalAlpha = fade; g.drawImage(hills, 0, lv - hills.h + 32, W, hills.h); g.globalAlpha = 1; }
     const main = shape(t, 1, 1);
-    water(shape(t * .8 + 2, .8, 1.3), lv - 12, '#9dbad3', null);
+    water(shape(t * .8 + 2, .8, 1.3), lv - Math.round(12 * D) / D, '#9dbad3', null);
     water(main, lv, deep, '#ffffff80');
     whale(t, lv);
     const bx = CX + F * .05;
@@ -512,8 +516,8 @@ for (const el of all('.shades, .foot')) io.observe(el);
     if (t > 2 && k < .3) foam(bx, lv + 4, F * (.35 + .4 * seg(t, 2, 2.6)), .9 * seg(t, 2, 2.3));
     if (t < 2.2) foam(CX - L * .25, lv + 4, L * .42, .22 * seg(t, .55, 1.1) * (1 - seg(t, 1.8, 2.2)));
     blow(t, lv);
-    water(shape(t * 1.2 + 5, 1.3, .8), lv + H * .13, '#0f2a4c8c', '#ffffff30');
-    water(shape(t * 1.4 + 9, 1.5, .6), lv + H * .25, '#0b1d3880', null);
+    water(shape(t * 1.2 + 5, 1.3, .8), lv + Math.round(H * .13 * D) / D, '#0f2a4c8c', '#ffffff30');
+    water(shape(t * 1.4 + 9, 1.5, .6), lv + Math.round(H * .25 * D) / D, '#0b1d3880', null);
     splash(t, lv);
   };
 
@@ -534,11 +538,11 @@ for (const el of all('.shades, .foot')) io.observe(el);
   };
   size(); draw(0);
   // На телефоне высота меняется, когда прячется адресная строка: холст из-за этого не пересоздаём.
-  addEventListener('resize', () => { if (!over && (cv.clientWidth !== W || Math.abs(cv.clientHeight - H) > 140)) size(); });
+  addEventListener('resize', () => { if (!opened && (cv.clientWidth !== W || Math.abs(cv.clientHeight - H) > 140)) size(); });
   EV.forEach(e => addEventListener(e, skip, { passive: true }));
   scrollTo(0, 0);
   setTimeout(end, 11000); // страховка, если кадры не идут
   // Картинки обложки готовим заранее, чтобы их появление не тормозило брызги. Ждём недолго.
-  const pics = [...document.querySelectorAll('.fan image')].map(e => { const i = new Image(); i.src = e.href.baseVal; return i.decode().catch(() => {}); });
+  const pics = [...document.querySelectorAll('.blade')].map(e => e.decode().catch(() => {}));
   Promise.race([Promise.all([document.fonts.ready, ...pics]), new Promise(ok => setTimeout(ok, 900))]).then(() => { raf = requestAnimationFrame(loop); });
 })();
