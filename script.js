@@ -297,7 +297,7 @@ for (const el of all('.shades, .foot')) io.observe(el);
   cv.setAttribute('aria-hidden', 'true');
   document.body.append(cv);
 
-  let W, H, L, F, CX, WL, path, sky, deep, veil;
+  let W, H, L, F, CX, WL, path, sky, deep, veil, D = 1, quality = 1, hills, ox = 0, oy = 0;
   const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const seg = (t, a, b) => cl((t - a) / (b - a));
   const inOut = x => x * x * (3 - 2 * x), out3 = x => 1 - (1 - x) ** 3, in3 = x => x ** 3;
@@ -305,10 +305,23 @@ for (const el of all('.shades, .foot')) io.observe(el);
   // Одинаковые «случайные» числа в каждом кадре.
   const rnd = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
+  const base = () => g.setTransform(D, 0, 0, D, ox * D, oy * D);
+  // Готовые картинки капель и пены: штамповать их намного быстрее, чем рисовать заново каждую.
+  const sprite = (n, paint) => { const c = document.createElement('canvas'); c.width = c.height = n; const q = c.getContext('2d'); q.scale(n / 2, n / 2); q.translate(1, 1); paint(q); return c; };
+  const radial = (q, stops, x = 0, y = 0, r0 = 0) => { const c = q.createRadialGradient(x, y, r0, 0, 0, 1); stops.forEach(([a, v]) => c.addColorStop(a, v)); q.fillStyle = c; q.beginPath(); q.arc(0, 0, 1, 0, TAU); q.fill(); };
+  const dot = c => sprite(32, q => { q.fillStyle = c; q.beginPath(); q.arc(0, 0, .95, 0, TAU); q.fill(); });
+  const FAN = ['#fff', '#8db4d8', '#fff', '#5f8fbd', '#cfe1f0'].map(dot), JET = ['#ffffff', '#9fc1df', '#e6f0f8', '#78a5cd'].map(dot), WHITE = FAN[0];
+  const PUFF = sprite(128, q => radial(q, [[0, '#ffffff'], [1, '#ebf4fb00']]));
+  const FOAM = sprite(128, q => radial(q, [[0, '#ffffff'], [.2, '#ffffff'], [1, '#ffffff00']]));
+  const FLASH = sprite(256, q => radial(q, [[0, '#ffffff'], [.45, '#f0f7fcbf'], [1, '#e1ecf500']]));
+  const LENS = sprite(96, q => radial(q, [[0, '#fff'], [.3, '#dcebf680'], [.85, '#8fb5d855'], [1, '#ffffffb0']], -.3, -.35, .05));
+  const stamp = (img, x, y, rx, ry, a) => { const c = Math.cos(a) * D, n = Math.sin(a) * D; g.setTransform(c, n, -n, c, (x + ox) * D, (y + oy) * D); g.drawImage(img, -rx, -ry, rx * 2, ry * 2); };
+
   const size = () => {
     W = cv.clientWidth; H = cv.clientHeight;
-    const d = Math.min(devicePixelRatio || 1, 1.5);
-    cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+    // Чёткость ограничена: на больших и плотных экранах холст иначе слишком тяжёлый.
+    D = Math.min(devicePixelRatio || 1, 1.5, Math.max(.8, Math.sqrt(1.5e6 / (W * H)))) * quality;
+    cv.width = Math.round(W * D); cv.height = Math.round(H * D); base();
     L = Math.min(W * .95, H * .85, 720); F = Math.min(W * .37, H * .27, 260); CX = W / 2; WL = H * .6;
     deep = g.createLinearGradient(0, -40, 0, H * .5);
     [[0, '#8fb2d0'], [.25, '#4f7ba6'], [.65, '#1f4672'], [1, '#0b1d38']].forEach(([a, c]) => deep.addColorStop(a, c));
@@ -323,6 +336,9 @@ for (const el of all('.shades, .foot')) io.observe(el);
     for (; x < hump + L * 2; x += 2) { acc += Math.hypot(x - px, y(x) - py); px = x; py = y(x); while (path.length <= acc / 4) path.push([x, py]); }
     path.start = Math.max(0, (-W * .02 - from) / 4);
     path.stop = path.findIndex(p => p[0] > hump + L * .34) + L / 4;
+    // Горы не меняются: рисуем один раз.
+    const hh = Math.ceil(H * .26) + 32; hills = document.createElement('canvas'); hills.width = Math.round(W * D); hills.height = Math.round(hh * D); hills.h = hh;
+    const c = hills.getContext('2d'); c.setTransform(D, 0, 0, D, 0, (hh - 32) * D); peaks(c);
   };
 
   const wave = (x, t, a = 1, f = 1) => {
@@ -330,18 +346,11 @@ for (const el of all('.shades, .foot')) io.observe(el);
     if (t > HIT) { const k = t - HIT, d = Math.abs(x - CX); y -= 46 * Math.exp(-k * 1.5) * Math.sin(Math.max(0, k * 13 - d * .019)) * Math.exp(-d / W); }
     return y;
   };
-  const sea = (t, lv, a, f, fill, line) => {
-    g.beginPath(); g.moveTo(-40, H + 80);
-    for (let x = -40; x <= W + 48; x += 8) g.lineTo(x, lv + wave(x, t, a, f));
-    g.lineTo(W + 48, H + 80); g.closePath();
-    g.save(); g.translate(0, 0); g.fillStyle = fill; g.fill(); g.restore();
-    if (line) { g.beginPath(); for (let x = -40; x <= W + 48; x += 8) g.lineTo(x, lv + wave(x, t, a, f)); g.strokeStyle = line; g.lineWidth = 1.6; g.stroke(); }
-  };
-  // Градиенты воды считаются от её уровня.
-  const water = (t, lv, a, f, fill, line) => { g.save(); g.translate(0, lv); sea(t, 0, a, f, fill, line); g.restore(); };
+  // Контур волны. Градиенты воды считаются от её уровня.
+  const shape = (t, a, f) => { const st = Math.max(10, W / 110), p = new Path2D(), line = new Path2D(); for (let x = -40, k = 0; x <= W + 40 + st; x += st, k++) { const y = wave(x, t, a, f); if (k) line.lineTo(x, y); else line.moveTo(x, y); } p.addPath(line); p.lineTo(W + 60, H + 80); p.lineTo(-40, H + 80); p.closePath(); return [p, line]; };
+  const water = ([p, line], lv, fill, stroke) => { if (lv > H + 60) return; g.save(); g.translate(0, lv); g.fillStyle = fill; g.fill(p); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke(line); } g.restore(); };
 
-  const peaks = (lv, alpha) => {
-    g.save(); g.globalAlpha = alpha; g.translate(0, lv);
+  const peaks = g => {
     for (const [seed, h, step, c] of [[3, H * .24, 96, sky], [40, H * .13, 74, '#7f9dba']]) {
       for (let k = 0, x = -60; x < W + 120; k++, x += step * (.6 + .7 * rnd(seed + k + 9))) {
         const ph = h * (.45 + .55 * rnd(seed + k * 3)), pw = ph * (.75 + .5 * rnd(seed + k + 70)), tip = [x, -ph], j = (rnd(seed + k + 5) - .5) * pw * .3;
@@ -350,7 +359,6 @@ for (const el of all('.shades, .foot')) io.observe(el);
         g.beginPath(); g.moveTo(...tip); g.lineTo(x - pw * .4, -ph * .52); g.lineTo(x - pw * .22, -ph * .6); g.lineTo(x - pw * .16, -ph * .42); g.lineTo(x + j * .4, -ph * .62); g.lineTo(x + pw * .05, -ph * .5); g.closePath(); g.fillStyle = '#f4f8fbd9'; g.fill();
       }
     }
-    g.restore();
   };
 
   // Гладкая кривая через точки.
@@ -401,10 +409,10 @@ for (const el of all('.shades, .foot')) io.observe(el);
   // Фонтан над спиной
   const blow = (t, lv) => {
     const k = t - .95; if (k < 0 || k > 1.3) return;
-    for (let n = 0; n < 46; n++) {
+    for (let n = 0; n < 34; n++) {
       const q = k - rnd(n) * .3; if (q < 0) continue;
       const sp = (.55 + rnd(n + 90) * .45) * L * .75, x = CX - L * .2 + (rnd(n + 200) - .5) * L * .22 * q * 1.6 + L * .08 * q, y = lv - L * .07 - sp * q + L * .55 * q * q;
-      g.globalAlpha = .5 * cl(1 - q / .95); g.beginPath(); g.arc(x, y, L * (.005 + .02 * q * rnd(n + 300)), 0, TAU); g.fillStyle = '#fff'; g.fill();
+      const r = L * (.005 + .02 * q * rnd(n + 300)); g.globalAlpha = .5 * cl(1 - q / .95); g.drawImage(WHITE, x - r, y - r, r * 2, r * 2);
     }
     g.globalAlpha = 1;
   };
@@ -431,63 +439,60 @@ for (const el of all('.shades, .foot')) io.observe(el);
     g.restore();
   };
 
-  const foam = (x, y, r, a) => { g.save(); g.translate(x, y); g.scale(1, .16); const c = g.createRadialGradient(0, 0, r * .2, 0, 0, r); c.addColorStop(0, `rgba(255,255,255,${a})`); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore(); };
+  const foam = (x, y, r, a) => { if (a <= 0) return; g.globalAlpha = a; g.drawImage(FOAM, x - r, y - r * .16, r * 2, r * .32); g.globalAlpha = 1; };
 
   const splash = (t, lv) => {
     const k = t - HIT; if (k < 0) return;
-    const G = H * 1.75, n0 = W < 700 ? 220 : 380;
+    const G = H * 1.75, n0 = W < 700 ? 130 : 220, J = W < 700 ? 16 : 22, M = 24;
     // Веер брызг
     for (let n = 0; n < n0; n++) {
       const a = -Math.PI * (.06 + .88 * rnd(n)), sp = H * (.25 + 1.15 * rnd(n + 700) ** 1.4), q = k - rnd(n + 50) * .1; if (q < 0) continue;
       const x = CX + (rnd(n + 30) - .5) * F * 1.8 + Math.cos(a) * sp * .85 * q, y = WL + Math.sin(a) * sp * q + G * q * q / 2, life = cl(1.25 - q / 1.5);
-      if (y > lv + 40 && q > .3) continue;
+      if (life <= 0 || y < -60 || x < -60 || x > W + 60 || y > lv + 40 && q > .3) continue;
       const r = 1.5 + rnd(n + 400) ** 3 * F * .05, vx = Math.cos(a) * sp * .85, vy = Math.sin(a) * sp + G * q, l = Math.hypot(vx, vy);
-      g.globalAlpha = life * .95; g.fillStyle = ['#fff', '#8db4d8', '#fff', '#5f8fbd', '#cfe1f0'][n % 5];
-      g.beginPath(); g.ellipse(x, y, r * (1 + l / H * .5), r, Math.atan2(vy, vx), 0, TAU); g.fill();
+      g.globalAlpha = life * .95;
+      stamp(FAN[n % 5], x, y, r * (1 + l / H * .5), r, Math.atan2(vy, vx));
     }
     // Струи: цепочки капель по дуге, у воды крупные, к концу мелкие
-    for (let j = 0; j < 30; j++) {
-      const a = -Math.PI * (.14 + .72 * ((j + rnd(j + 500)) / 30)), top = H * (.75 + .6 * rnd(j + 520)), x0 = CX + Math.cos(a) * F * .9, col = ['#ffffff', '#9fc1df', '#e6f0f8', '#78a5cd'][j % 4];
-      g.fillStyle = col;
-      for (let m = 0; m < 36; m++) {
-        const u = .12 + .88 * (m + rnd(j * 36 + m) * .9) / 36, vx = Math.cos(a) * top * u * .75, vy = Math.sin(a) * top * u;
-        const x = x0 + vx * k + (rnd(j + m * 7) - .5) * F * (.06 + .3 * k), y = WL + vy * k + G * k * k / 2; if (y > lv + 12) continue;
-        const r = F * (.034 * (1 - u) + .007) * (.6 + .8 * rnd(m + j * 3)) * cl(1.3 - k);
+    if (k < 1.2) for (let j = 0; j < J; j++) {
+      const a = -Math.PI * (.14 + .72 * ((j + rnd(j + 500)) / J)), top = H * (.75 + .6 * rnd(j + 520)), x0 = CX + Math.cos(a) * F * .9, img = JET[j % 4];
+      for (let m = 0; m < M; m++) {
+        const u = .12 + .88 * (m + rnd(j * 36 + m) * .9) / M, vx = Math.cos(a) * top * u * .75, vy = Math.sin(a) * top * u;
+        const x = x0 + vx * k + (rnd(j + m * 7) - .5) * F * (.06 + .3 * k), y = WL + vy * k + G * k * k / 2; if (y > lv + 12 || y < -40 || x < -40 || x > W + 40) continue;
+        const r = F * (.038 * (1 - u) + .007) * (.6 + .8 * rnd(m + j * 3)) * cl(1.3 - k);
         g.globalAlpha = .92 * cl((1.2 - k) / .4); if (r <= 0) continue;
-        g.beginPath(); g.ellipse(x, y, r * 1.5, r, Math.atan2(vy + G * k, vx), 0, TAU); g.fill();
+        stamp(img, x, y, r * 1.7, r, Math.atan2(vy + G * k, vx));
       }
     }
-    g.globalAlpha = 1;
+    base(); g.globalAlpha = 1;
     // Водяная стена от удара
-    for (let n = 0; n < 34; n++) {
-      const a = -Math.PI * (.1 + .8 * (n / 33)), q = k * (.7 + rnd(n + 5) * .5), sp = H * (.75 + .5 * rnd(n + 9));
+    for (let n = 0; n < 16; n++) {
+      const a = -Math.PI * (.1 + .8 * (n / 15)), q = k * (.7 + rnd(n + 5) * .5), sp = H * (.75 + .5 * rnd(n + 9));
       const x = CX + Math.cos(a) * (F * .5 + sp * .8 * q), y = WL + Math.sin(a) * sp * q + G * .5 * q * q, r = F * (.16 + .75 * q);
-      const al = .4 * cl(1 - q / .8); if (al <= 0) continue;
-      const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(255,255,255,${al})`); c.addColorStop(1, 'rgba(235,244,251,0)');
-      g.globalAlpha = 1; g.fillStyle = c; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      const al = .5 * cl(1 - q / .8); if (al <= 0) continue;
+      g.globalAlpha = al; g.drawImage(PUFF, x - r, y - r, r * 2, r * 2);
     }
     // Белая вспышка брызг
     const fa = .7 * cl(k / .1) * cl(1 - (k - .12) / .7);
-    if (fa > 0) { const r = Math.hypot(W, H) * (.18 + .75 * out3(cl(k / .55))), c = g.createRadialGradient(CX, WL, 0, CX, WL, r); c.addColorStop(0, `rgba(255,255,255,${fa})`); c.addColorStop(.45, `rgba(240,247,252,${fa * .75})`); c.addColorStop(1, 'rgba(225,236,245,0)'); g.save(); g.globalAlpha = 1; g.beginPath(); g.rect(0, 0, W, lv + 10); g.clip(); g.fillStyle = c; g.fillRect(0, 0, W, H); g.restore(); foam(CX, lv + 8, r * .7, fa); }
+    if (fa > 0) { const r = Math.hypot(W, H) * (.18 + .75 * out3(cl(k / .55))); g.save(); g.globalAlpha = fa; g.beginPath(); g.rect(-20, -20, W + 40, lv + 30); g.clip(); g.drawImage(FLASH, CX - r, WL - r, r * 2, r * 2); g.restore(); foam(CX, lv + 8, r * .7, fa); }
     // Крупные капли летят в зрителя
     for (let n = 0; n < 9; n++) {
       const q = k - .05 - rnd(n + 61) * .15; if (q < 0 || q > 1.2) continue;
       const a = TAU * rnd(n + 71), d = out3(cl(q / 1.2)) * Math.hypot(W, H) * .55 * (.5 + rnd(n + 81)), x = CX + Math.cos(a) * d, y = WL - H * .1 + Math.sin(a) * d * .7 + H * .25 * q * q, r = 4 + F * .13 * rnd(n + 91) * q;
       g.globalAlpha = .75 * cl((1.2 - q) / .5);
-      const c = g.createRadialGradient(x - r * .3, y - r * .35, r * .05, x, y, r); c.addColorStop(0, '#fff'); c.addColorStop(.3, '#dcebf680'); c.addColorStop(.85, '#8fb5d855'); c.addColorStop(1, '#ffffffb0');
-      g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      g.drawImage(LENS, x - r, y - r, r * 2, r * 2);
     }
     g.globalAlpha = 1;
   };
 
   const draw = t => {
-    g.clearRect(0, 0, W, H);
+    ox = oy = 0; base(); g.clearRect(0, 0, W, H);
     const k = t - HIT, drain = inOut(seg(k, .2, 1.5)), lv = WL + drain * (H - WL + 130);
-    g.save();
-    if (k > 0 && k < .45) { const s = 9 * (1 - k / .45); g.translate(Math.sin(k * 90) * s * .5, Math.cos(k * 75) * s); }
-    peaks(lv, cl(1 - k * 1.6));
-    water(t * .8 + 2, lv - 12, .8, 1.3, '#9dbad3', null);
-    water(t, lv, 1, 1, deep, '#ffffff80');
+    if (k > 0 && k < .45) { const s = 7 * (1 - k / .45) ** 2; ox = Math.sin(k * 42) * s * .5; oy = Math.cos(k * 36) * s; base(); }
+    const fade = cl(1 - k * 1.6); if (fade > 0) { g.globalAlpha = fade; g.drawImage(hills, 0, lv - hills.h + 32, W, hills.h); g.globalAlpha = 1; }
+    const main = shape(t, 1, 1);
+    water(shape(t * .8 + 2, .8, 1.3), lv - 12, '#9dbad3', null);
+    water(main, lv, deep, '#ffffff80');
     whale(t, lv);
     const bx = CX + F * .05;
     // Хвост встаёт из воды и бьёт
@@ -496,39 +501,44 @@ for (const el of all('.shades, .foot')) io.observe(el);
       const h = lerp(-.75, 1.02, up) - 1.0 * hit - sink * 1.4;
       fluke(bx, lv - h * F, lerp(lerp(.55, 1, up) + .12 * seg(t, 2.75, 2.95), -.5, hit), lerp(lerp(.8, 1, up), 1.22, hit), Math.sin(t * 2.4) * .06 * (1 - hit));
       // Капли стекают с хвоста
-      for (let n = 0; n < 46; n++) {
+      for (let n = 0; n < 34; n++) {
         const q = t - 2.15 - rnd(n + 11) * .75; if (q < 0 || k > 0) continue;
         const s = (rnd(n + 21) - .5) * 1.7, y0 = lv - F * (h + .1 + Math.abs(s) * .25) + F * .25, y = y0 + H * .9 * q * q; if (y > lv) continue;
-        g.globalAlpha = .8; g.fillStyle = '#f2f8fc'; g.beginPath(); g.ellipse(bx + s * F, y, 1.3, 2 + q * 8, 0, 0, TAU); g.fill();
+        const ry = 2 + q * 8; g.globalAlpha = .8; g.drawImage(WHITE, bx + s * F - 1.3, y - ry, 2.6, ry * 2);
       }
       g.globalAlpha = 1;
     }
-    water(t, lv, 1, 1, veil, '#ffffffa0');
+    water(main, lv, veil, '#ffffffa0');
     if (t > 2 && k < .3) foam(bx, lv + 4, F * (.35 + .4 * seg(t, 2, 2.6)), .9 * seg(t, 2, 2.3));
     if (t < 2.2) foam(CX - L * .25, lv + 4, L * .42, .22 * seg(t, .55, 1.1) * (1 - seg(t, 1.8, 2.2)));
     blow(t, lv);
-    water(t * 1.2 + 5, lv + H * .13, 1.3, .8, '#0f2a4c8c', '#ffffff30');
-    water(t * 1.4 + 9, lv + H * .25, 1.5, .6, '#0b1d3880', null);
+    water(shape(t * 1.2 + 5, 1.3, .8), lv + H * .13, '#0f2a4c8c', '#ffffff30');
+    water(shape(t * 1.4 + 9, 1.5, .6), lv + H * .25, '#0b1d3880', null);
     splash(t, lv);
-    g.restore();
   };
 
-  let t0, opened = false, over = false, raf;
+  let T = 0, last, opened = false, over = false, raf, seen = 0, slow = 0;
   const open = () => { if (opened) return; opened = true; cv.style.pointerEvents = 'none'; root.classList.remove('intro'); dispatchEvent(new Event('intro:open')); };
   const end = () => { if (over) return; over = true; cancelAnimationFrame(raf); open(); cv.remove(); EV.forEach(e => removeEventListener(e, skip)); dispatchEvent(new Event('intro:end')); };
   // Любое касание, клавиша или прокрутка: сразу к удару.
-  const skip = () => { if (t0 !== undefined && performance.now() - t0 < HIT * 1000) t0 = performance.now() - HIT * 1000; };
+  const skip = () => { if (T < HIT) T = HIT; };
   const EV = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
   const loop = now => {
-    t0 ??= now;
-    const t = Math.max(0, (now - t0) / 1000);
-    if (t > HIT + .1) open();
-    if (t >= END) return end();
-    draw(t); raf = requestAnimationFrame(loop);
+    // После заминки анимация продолжается с того же места, а не прыгает вперёд.
+    const dt = last === undefined ? 0 : Math.max(0, now - last); last = now; T += Math.min(dt, 34) / 1000;
+    // Если устройство не успевает, один раз снижаем чёткость, пока кит ещё плывёт.
+    if (quality === 1 && T > .2 && T < 2 && dt < 250) { seen++; if (dt > 22) slow++; if (seen === 24 && slow > 9) { quality = .65; size(); } }
+    if (T > HIT + .3) open();
+    if (T >= END) return end();
+    draw(T); raf = requestAnimationFrame(loop);
   };
-  size(); addEventListener('resize', () => { if (!over) size(); });
+  size(); draw(0);
+  // На телефоне высота меняется, когда прячется адресная строка: холст из-за этого не пересоздаём.
+  addEventListener('resize', () => { if (!over && (cv.clientWidth !== W || Math.abs(cv.clientHeight - H) > 140)) size(); });
   EV.forEach(e => addEventListener(e, skip, { passive: true }));
   scrollTo(0, 0);
-  setTimeout(end, 9000); // страховка, если кадры не идут
-  raf = requestAnimationFrame(loop);
+  setTimeout(end, 11000); // страховка, если кадры не идут
+  // Картинки обложки готовим заранее, чтобы их появление не тормозило брызги. Ждём недолго.
+  const pics = [...document.querySelectorAll('.fan image')].map(e => { const i = new Image(); i.src = e.href.baseVal; return i.decode().catch(() => {}); });
+  Promise.race([Promise.all([document.fonts.ready, ...pics]), new Promise(ok => setTimeout(ok, 900))]).then(() => { raf = requestAnimationFrame(loop); });
 })();
