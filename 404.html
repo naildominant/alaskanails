@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Страница не найдена: ALASKAnails</title><link rel="icon" href="/alaskanails/favicon.svg"><link rel="stylesheet" href="/alaskanails/style.css">
+<style>
+body{background:#0b1d38;color:#fff;min-height:100svh;display:grid;place-content:center;justify-items:center;text-align:center;padding:32px 20px}
+.code{display:flex;align-items:center;justify-content:center;gap:2vw;font:500 min(44vw,340px)/.8 Cormorant,Georgia,serif;color:#dfe8f0}
+svg{height:min(44vw,340px);overflow:visible}
+.chip{transform-origin:75% 100%;transform-box:fill-box;animation:snap 1.1s .5s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes snap{from{transform:none}to{transform:translate(34px,-14px) rotate(32deg)}}
+@media(prefers-reduced-motion:reduce){.chip{transform:translate(34px,-14px) rotate(32deg)}}
+h1{max-width:none;font:400 clamp(2.2rem,6vw,3.8rem)/1 Cormorant,Georgia,serif;margin:36px 0 14px}
+.btn{background:#fff;color:#0b1d38;margin-top:28px}
+</style></head>
+<body><div class="code" role="img" aria-label="404"><span>4</span><svg viewBox="0 0 150 300" aria-hidden="true"><defs><linearGradient id="g"><stop stop-color="#8fb2d4"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#6f92b5"/></linearGradient></defs><path d="M8 110l34-18 22 24 26-30 22 22 33-16c4 20 5 34 5 38v110c0 44-35 60-75 60S0 284 0 240V150c0-12 3-26 8-40Z" fill="url(#g)"/><path class="chip" d="M8 110C22 40 52 0 75 0s56 40 70 92l-33 16-22-22-26 30-22-24Z" fill="url(#g)"/></svg><span>4</span></div>
+<h1 data-t="h">Ноготь сломался, страница тоже</h1><p data-t="p">Такой страницы нет. Вернитесь на главную.</p><a class="btn" href="/alaskanails/" data-t="b">На главную</a>
+<script>
+let l;try{l=localStorage.getItem('lang')}catch{}
+const t={uz:{h:'Tirnoq ham, sahifa ham sindi',p:'Bunday sahifa yo‘q. Bosh sahifaga qayting.',b:'Bosh sahifa'},en:{h:'A broken nail and a broken page',p:'This page does not exist. Head back home.',b:'Go home'}}[l];
+if(t){document.documentElement.lang=l;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t[e.dataset.t]}
+</script></body></html>
